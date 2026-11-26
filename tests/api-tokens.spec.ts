@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { signIn } from "./mail";
 
 test("API token settings require a session", async ({ page }) => {

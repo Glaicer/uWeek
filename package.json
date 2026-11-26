@@ -19,7 +19,8 @@
     "lint": "eslint .",
     "format:check": "prettier --check src app tests *.json *.ts *.mjs README.md",
     "test": "pnpm db:up && vitest run",
-    "test:e2e": "pnpm db:up && playwright test"
+    "test:e2e": "pnpm db:up && playwright test",
+    "test:coverage": "pnpm db:up && vitest run --coverage --coverage.reporter=lcov && E2E_COVERAGE=1 playwright test && node tests/coverage.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
@@ -34,6 +35,7 @@
     "drizzle-kit": "0.31.11",
     "eslint": "10.12.0",
     "eslint-plugin-react-hooks": "7.1.1",
+    "monocart-coverage-reports": "3.3.0",
     "prettier": "3.9.9",
     "typescript": "6.0.3",
     "typescript-eslint": "8.71.0",

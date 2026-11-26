@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { issueApiToken, newApiUser } from "./api-helpers";
 
 test("a token from the settings page reaches the route handler", async ({

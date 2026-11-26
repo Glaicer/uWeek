@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { googleClientId } from "./google";
 import { signIn, signInLinkFor, uniqueEmail } from "./mail";
 
