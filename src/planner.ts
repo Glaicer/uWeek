@@ -823,6 +823,45 @@ async function splitSeries(
     );
 }
 
+async function placeAt(
+  tx: Transaction,
+  userId: string,
+  place: TaskPlacement,
+  taskId: string,
+  index: number,
+) {
+  const order = (
+    await tx
+      .select({ id: tasks.id })
+      .from(tasks)
+      .where(inPlace(userId, place))
+      .orderBy(asc(tasks.position), asc(tasks.createdAt), asc(tasks.id))
+      .for("update")
+  )
+    .map((row) => row.id)
+    .filter((id) => id !== taskId);
+  order.splice(index, 0, taskId);
+  for (const [position, id] of order.entries())
+    await tx
+      .update(tasks)
+      .set({ position })
+      .where(and(eq(tasks.userId, userId), eq(tasks.id, id)));
+}
+
+async function setChecklist(
+  tx: Transaction,
+  taskId: string,
+  checklist: ChecklistItem[],
+) {
+  await tx.delete(checklistItems).where(eq(checklistItems.taskId, taskId));
+  if (checklist.length)
+    await tx
+      .insert(checklistItems)
+      .values(
+        checklist.map((item, position) => ({ ...item, taskId, position })),
+      );
+}
+
 export async function updateTask(
   userId: string,
   id: string,
@@ -853,37 +892,9 @@ export async function updateTask(
         .where(and(owned(userId, target), isNull(tasks.deletedAt)))
         .returning(taskColumns);
       if (!task) throw new PlannerNotFoundError("Task not found");
-      if (placement?.index !== undefined) {
-        const order = (
-          await tx
-            .select({ id: tasks.id })
-            .from(tasks)
-            .where(inPlace(userId, placement))
-            .orderBy(asc(tasks.position), asc(tasks.createdAt), asc(tasks.id))
-            .for("update")
-        )
-          .map((row) => row.id)
-          .filter((id) => id !== task.id);
-        order.splice(placement.index, 0, task.id);
-        for (const [position, id] of order.entries())
-          await tx
-            .update(tasks)
-            .set({ position })
-            .where(and(eq(tasks.userId, userId), eq(tasks.id, id)));
-      }
-      if (checklist) {
-        await tx
-          .delete(checklistItems)
-          .where(eq(checklistItems.taskId, task.id));
-        if (checklist.length)
-          await tx.insert(checklistItems).values(
-            checklist.map((item, position) => ({
-              ...item,
-              taskId: task.id,
-              position,
-            })),
-          );
-      }
+      if (placement?.index !== undefined)
+        await placeAt(tx, userId, placement, task.id, placement.index);
+      if (checklist) await setChecklist(tx, task.id, checklist);
       const { seriesId, occurrence } = task;
       if (seriesId !== null && occurrence !== null) {
         if (following || repeat !== undefined)
