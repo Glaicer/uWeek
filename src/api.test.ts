@@ -1,5 +1,6 @@
 import { afterAll, expect, test, vi } from "vitest";
 import { handleApiRequest } from "./api";
+import { apiErrorResponse } from "./api-errors";
 import { createApiToken, revokeApiToken } from "./api-tokens";
 import { db } from "./db/client";
 import { users } from "./db/schema";
@@ -741,7 +742,19 @@ test("errors share one safe JSON envelope", async () => {
     [],
   );
 
+  await expectError(await api.get("/tasks/%E0%A4%A"), 400, "invalid_request");
+  await expectError(
+    await api.post(`/tasks/${task.id}/complete?scope=this`),
+    400,
+    "invalid_request",
+  );
   await expectError(await api.get("/nowhere"), 404, "not_found");
+  await expectError(await api.get("/tasks//"), 404, "not_found");
+  await expectError(
+    await api.post(`/tasks/${task.id}/complete/now`),
+    404,
+    "not_found",
+  );
   const notAllowed = await api.fetch("/tasks", { method: "PUT" });
   await expectError(notAllowed, 405, "method_not_allowed");
   expect(notAllowed.headers.get("allow")).toContain("GET");
@@ -751,6 +764,18 @@ test("errors share one safe JSON envelope", async () => {
     405,
     "method_not_allowed",
   );
+});
+
+test("an unexpected failure is a generic 500 that hides its cause", async () => {
+  const response = apiErrorResponse(
+    new Error('relation "tasks" does not exist in select * from tasks'),
+  );
+
+  expect(response.status).toBe(500);
+  expect(response.headers.get("cache-control")).toContain("no-store");
+  expect(await response.json()).toEqual({
+    error: { code: "internal_error", message: "Internal server error" },
+  });
 });
 
 test("the router serves exactly the paths and methods of the OpenAPI document", async () => {

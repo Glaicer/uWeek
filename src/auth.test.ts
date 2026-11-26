@@ -1,3 +1,5 @@
+import { readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { and, eq } from "drizzle-orm";
 import { afterAll, afterEach, expect, test, vi } from "vitest";
 import { GET, POST } from "../app/api/auth/[...all]/route";
@@ -118,8 +120,46 @@ async function signedInUser(response: Response) {
   return session.user;
 }
 
+async function signInMailTo(
+  email: string,
+): Promise<{ text: string; html: string }> {
+  const outbox = process.env.MAIL_OUTBOX_DIR!;
+  for (const name of await readdir(outbox)) {
+    const mail = JSON.parse(await readFile(join(outbox, name), "utf8"));
+    if (mail.to === email) return mail;
+  }
+  throw new Error(`No email to ${email}`);
+}
+
 afterEach(() => vi.unstubAllGlobals());
 afterAll(() => db.$client.end());
+
+test("an emailed sign-in link opens the confirm page and signs a new user in with one Inbox", async () => {
+  const email = `link-${crypto.randomUUID()}@example.com`;
+
+  const response = await POST(
+    new Request(`${origin}/api/auth/sign-in/magic-link`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin },
+      body: JSON.stringify({ email }),
+    }),
+  );
+
+  expect(response.status).toBe(200);
+  const mail = await signInMailTo(email);
+  expect(mail.text).toContain("expires in 5 minutes");
+  const link = new URL(mail.text.match(/https?:\/\/\S+/)![0]);
+  expect(`${link.origin}${link.pathname}`).toBe(`${origin}/sign-in/confirm`);
+  const token = link.searchParams.get("token")!;
+  const session = await auth.api.magicLinkVerify({
+    query: { token },
+    headers: new Headers(),
+  });
+  expect(session.user.email).toBe(email);
+  expect((await listLists(session.user.id)).map((list) => list.title)).toEqual([
+    "Inbox",
+  ]);
+});
 
 test("a new Google user is signed in with one Inbox", async () => {
   const email = `google-${crypto.randomUUID()}@example.com`;
