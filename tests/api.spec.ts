@@ -51,17 +51,23 @@ test("the shared 120-request budget is per token", async ({
 }) => {
   const user = await newApiUser(browser, baseURL!);
   try {
-    for (let index = 0; index < 120; index++)
-      expect(
-        (
-          await user.client.get(
-            index % 2 === 0
-              ? "/api/v1/lists"
-              : "/api/v1/tasks?from=2026-11-09&to=2026-11-09",
-          )
-        ).status(),
-        `request ${index + 1}`,
-      ).toBe(200);
+    const statuses: number[] = [];
+    // why: one request at a time takes most of the timeout on a loaded dev server, and all 120 at once slow the other workers' tests
+    for (let batch = 0; batch < 120; batch += 6)
+      statuses.push(
+        ...(await Promise.all(
+          Array.from({ length: 6 }, async (_, offset) =>
+            (
+              await user.client.get(
+                (batch + offset) % 2 === 0
+                  ? "/api/v1/lists"
+                  : "/api/v1/tasks?from=2026-11-09&to=2026-11-09",
+              )
+            ).status(),
+          ),
+        )),
+      );
+    expect(statuses).toEqual(Array(120).fill(200));
 
     const limited = await user.client.get("/api/v1/lists");
     expect(limited.status()).toBe(429);
