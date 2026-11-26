@@ -20,6 +20,8 @@ import {
   changesOf,
   monthEndOptions,
   startRepeat,
+  toggleWeekday,
+  withInterval,
   type TaskDetails,
 } from "../src/task-edits";
 import { deleteTask, updateTask } from "./actions";
@@ -41,6 +43,70 @@ const frequencies = [
 
 type Frequency = (typeof frequencies)[number]["value"];
 
+function IntervalInput({
+  repeat,
+  onChange,
+}: {
+  repeat: Repeat;
+  onChange: (repeat: Repeat) => void;
+}) {
+  return (
+    <label className={styles.every}>
+      Every
+      <input
+        className={`${styles.dateInput} ${styles.interval}`}
+        type="number"
+        aria-label="Interval"
+        min={1}
+        max={999}
+        value={repeat.interval}
+        onChange={(event) => {
+          const next = withInterval(repeat, Number(event.target.value));
+          if (next) onChange(next);
+        }}
+      />
+      {repeat.interval === 1 ? repeat.every : `${repeat.every}s`}
+    </label>
+  );
+}
+
+function WeekdayToggles({
+  repeat,
+  weekStartsOn,
+  onChange,
+}: {
+  repeat: Repeat & { every: "week" };
+  weekStartsOn: WeekStart;
+  onChange: (repeat: Repeat) => void;
+}) {
+  const weekdays = Array.from(
+    { length: 7 },
+    (_, offset) => ((offset + weekStartsOn) % 7) as Weekday,
+  );
+  return (
+    <div className={styles.weekdays} role="group" aria-label="Weekdays">
+      {weekdays.map((day) => {
+        const name = fullWeekday.format(new Date(2026, 10, 15 + day));
+        return (
+          <button
+            key={day}
+            className={styles.weekdayToggle}
+            type="button"
+            aria-label={name}
+            aria-pressed={repeat.weekdays.includes(day)}
+            onClick={() => {
+              const next = toggleWeekday(repeat, day);
+              if (next) onChange(next);
+            }}
+          >
+            {name.slice(0, 2)}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 function RepeatField({
   date,
   repeat,
@@ -55,10 +121,6 @@ function RepeatField({
   const frequencyList = useRef<HTMLDivElement>(null);
   const monthEndList = useRef<HTMLDivElement>(null);
   const shortMonths = monthEndOptions(date);
-  const weekdays = Array.from(
-    { length: 7 },
-    (_, offset) => ((offset + weekStartsOn) % 7) as Weekday,
-  );
   const shortMonthsLabel =
     monthEndChoice(date) === "31st" ? "In shorter months" : "Repeat on";
 
@@ -75,54 +137,14 @@ function RepeatField({
             onChange(next === "never" ? null : startRepeat(next, date, repeat))
           }
         />
-        {repeat && (
-          <label className={styles.every}>
-            Every
-            <input
-              className={`${styles.dateInput} ${styles.interval}`}
-              type="number"
-              aria-label="Interval"
-              min={1}
-              max={999}
-              value={repeat.interval}
-              onChange={(event) => {
-                const interval = Number(event.target.value);
-                if (
-                  Number.isInteger(interval) &&
-                  interval >= 1 &&
-                  interval <= 999
-                )
-                  onChange({ ...repeat, interval });
-              }}
-            />
-            {repeat.interval === 1 ? repeat.every : `${repeat.every}s`}
-          </label>
-        )}
+        {repeat && <IntervalInput repeat={repeat} onChange={onChange} />}
       </div>
       {repeat?.every === "week" && (
-        <div className={styles.weekdays} role="group" aria-label="Weekdays">
-          {weekdays.map((day) => {
-            const name = fullWeekday.format(new Date(2026, 10, 15 + day));
-            const on = repeat.weekdays.includes(day);
-            return (
-              <button
-                key={day}
-                className={styles.weekdayToggle}
-                type="button"
-                aria-label={name}
-                aria-pressed={on}
-                onClick={() => {
-                  const next = on
-                    ? repeat.weekdays.filter((other) => other !== day)
-                    : [...repeat.weekdays, day].sort();
-                  if (next.length) onChange({ ...repeat, weekdays: next });
-                }}
-              >
-                {name.slice(0, 2)}
-              </button>
-            );
-          })}
-        </div>
+        <WeekdayToggles
+          repeat={repeat}
+          weekStartsOn={weekStartsOn}
+          onChange={onChange}
+        />
       )}
       {repeat?.every === "month" && shortMonths.length > 0 && (
         <div className={styles.repeatRow}>

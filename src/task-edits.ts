@@ -84,6 +84,22 @@ export function startRepeat(
   return { ...base, every };
 }
 
+export function withInterval(repeat: Repeat, interval: number): Repeat | null {
+  return Number.isInteger(interval) && interval >= 1 && interval <= 999
+    ? { ...repeat, interval }
+    : null;
+}
+
+export function toggleWeekday(
+  repeat: Repeat & { every: "week" },
+  day: Weekday,
+): Repeat | null {
+  const weekdays = repeat.weekdays.includes(day)
+    ? repeat.weekdays.filter((other) => other !== day)
+    : [...repeat.weekdays, day].sort();
+  return weekdays.length ? { ...repeat, weekdays } : null;
+}
+
 export function sameRepeat(a: Repeat | null, b: Repeat | null): boolean {
   if (!a || !b) return a === b;
   return (
