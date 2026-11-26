@@ -24,11 +24,11 @@ import {
   withInterval,
   type TaskDetails,
 } from "../src/task-edits";
-import { deleteTask, updateTask } from "./actions";
+import { updateTask } from "./actions";
 import { Dropdown } from "./go-to";
 import { UpIcon, DownIcon, PlusIcon } from "./icons";
 import { useSave, colorName } from "./shared";
-import type { AskScope } from "./task-row";
+import { removeTask, type AskScope } from "./task-row";
 import styles from "./week.module.css";
 
 const fullWeekday = new Intl.DateTimeFormat("en-GB", { weekday: "long" });
@@ -279,17 +279,8 @@ export function TaskCard({
     });
   }
 
-  async function remove() {
-    const scope = task.recurrence
-      ? await askScope("Delete", task.title)
-      : "this";
-    if (!scope) return;
-    work(async () => {
-      await deleteTask(task.id, scope);
-      if (scope === "following") await onReload();
-      else onDeleted(task.id);
-    });
-  }
+  const remove = () =>
+    removeTask(task, askScope, work, { onReload, onDeleted });
 
   function addItem() {
     if (!newItem.trim()) return;

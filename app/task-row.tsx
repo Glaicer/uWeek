@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { localDate } from "../src/calendar";
 import type { Placement } from "../src/model";
@@ -159,6 +160,66 @@ export function useScopeQuestion(): [AskScope, ReactNode] {
   ];
 }
 
+export async function removeTask(
+  task: Task,
+  askScope: AskScope,
+  run: (action: () => Promise<void>) => Promise<unknown>,
+  {
+    onReload,
+    onDeleted,
+  }: { onReload: () => Promise<void>; onDeleted: (id: string) => void },
+) {
+  const scope = task.recurrence ? await askScope("Delete", task.title) : "this";
+  if (!scope) return;
+  await run(async () => {
+    await deleteTask(task.id, scope);
+    if (scope === "following") await onReload();
+    else onDeleted(task.id);
+  });
+}
+
+function useFocusVisit(
+  button: RefObject<HTMLButtonElement | null>,
+  focusVisit: number | undefined,
+) {
+  useEffect(() => {
+    if (focusVisit === undefined) return;
+    button.current?.focus({ preventScroll: true });
+    button.current?.scrollIntoView({ block: "center" });
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const animation = button.current?.parentElement?.animate(
+      [{ backgroundColor: "#dcefe1" }, { backgroundColor: "transparent" }],
+      { duration: 650, easing: "ease-out" },
+    );
+    return () => animation?.cancel();
+  }, [button, focusVisit]);
+}
+
+function missedFrom(task: Task): string | undefined {
+  return task.recurrence &&
+    "date" in task &&
+    task.recurrence.occurrence !== task.date
+    ? `from ${dayMonth.format(localDate(task.recurrence.occurrence))}`
+    : undefined;
+}
+
+function descriptionOf(
+  task: Task,
+  detailed: boolean,
+  missed: string | undefined,
+): string | undefined {
+  return (
+    [
+      task.color && colorName(task.color),
+      detailed && "Has details",
+      task.recurrence && "Repeats",
+      missed,
+    ]
+      .filter(Boolean)
+      .join(", ") || undefined
+  );
+}
+
 export function TaskRow({
   task,
   focusVisit,
@@ -178,38 +239,13 @@ export function TaskRow({
 }) {
   const moverRef = useContext(Mover);
   const button = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (focusVisit === undefined) return;
-    button.current?.focus({ preventScroll: true });
-    button.current?.scrollIntoView({ block: "center" });
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const animation = button.current?.parentElement?.animate(
-      [{ backgroundColor: "#dcefe1" }, { backgroundColor: "transparent" }],
-      { duration: 650, easing: "ease-out" },
-    );
-    return () => animation?.cancel();
-  }, [focusVisit]);
+  useFocusVisit(button, focusVisit);
   const [completed, setCompleted] = useOptimistic(task.completed);
   const { save, alert } = useSave();
   const detailed = task.notes !== "" || task.checklist.length > 0;
-  const missed =
-    task.recurrence &&
-    "date" in task &&
-    task.recurrence.occurrence !== task.date
-      ? `from ${dayMonth.format(localDate(task.recurrence.occurrence))}`
-      : undefined;
-
-  async function remove() {
-    const scope = task.recurrence
-      ? await askScope("Delete", task.title)
-      : "this";
-    if (!scope) return;
-    await save(async () => {
-      await deleteTask(task.id, scope);
-      if (scope === "following") await onReload();
-      else onDeleted(task.id);
-    });
-  }
+  const missed = missedFrom(task);
+  const remove = () =>
+    removeTask(task, askScope, save, { onReload, onDeleted });
 
   return (
     <div
@@ -232,16 +268,7 @@ export function TaskRow({
         type="button"
         aria-pressed={completed}
         aria-current={focusVisit !== undefined ? "true" : undefined}
-        aria-description={
-          [
-            task.color && colorName(task.color),
-            detailed && "Has details",
-            task.recurrence && "Repeats",
-            missed,
-          ]
-            .filter(Boolean)
-            .join(", ") || undefined
-        }
+        aria-description={descriptionOf(task, detailed, missed)}
         onClick={() =>
           startTransition(async () => {
             setCompleted(!completed);
