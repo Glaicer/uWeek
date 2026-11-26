@@ -199,7 +199,6 @@ export function TaskCard({
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const placeList = useRef<HTMLDivElement>(null);
   const [details, setDetails] = useState<TaskDetails>(() => ({
     title: task.title,
     notes: task.notes,
@@ -238,18 +237,6 @@ export function TaskCard({
       ...details,
       checklist: change(details.checklist),
     }));
-  const changeItem = (id: string, change: Partial<ChecklistItem>) =>
-    setItems((items) =>
-      items.map((item) => (item.id === id ? { ...item, ...change } : item)),
-    );
-  function moveItem(from: number, step: number) {
-    setItems((items) => {
-      const next = [...items];
-      next.splice(from + step, 0, ...next.splice(from, 1));
-      return next;
-    });
-  }
-
   function finish() {
     dialog.current?.close();
     onClose();
@@ -303,9 +290,6 @@ export function TaskCard({
     if (event.target === event.currentTarget) close();
   }
 
-  const place =
-    details.placement.date !== undefined ? "date" : details.placement.listId;
-
   return (
     <dialog
       className={styles.card}
@@ -325,41 +309,13 @@ export function TaskCard({
           value={details.title}
           onChange={(event) => set({ title: event.target.value })}
         />
-        <div className={styles.cardField}>
-          <span className={styles.cardLabel}>Move to</span>
-          <div className={styles.cardPlace}>
-            <Dropdown
-              label="Move to"
-              list={placeList}
-              value={place}
-              options={[
-                { value: "date", label: "Date" },
-                ...lists.map((list) => ({ value: list.id, label: list.title })),
-              ]}
-              onChange={(next) =>
-                set({
-                  placement:
-                    next === "date"
-                      ? { date: "date" in task ? task.date : today }
-                      : { listId: next },
-                })
-              }
-            />
-            {details.placement.date && (
-              <input
-                className={styles.dateInput}
-                type="date"
-                aria-label="Date"
-                required
-                value={details.placement.date}
-                onChange={(event) =>
-                  event.target.value &&
-                  set({ placement: { date: event.target.value } })
-                }
-              />
-            )}
-          </div>
-        </div>
+        <PlaceField
+          task={task}
+          lists={lists}
+          today={today}
+          placement={details.placement}
+          onChange={(placement) => set({ placement })}
+        />
         {details.placement.date && (
           <RepeatField
             date={details.placement.date}
@@ -394,76 +350,13 @@ export function TaskCard({
             onChange={(event) => set({ notes: event.target.value })}
           />
         </label>
-        <div className={styles.cardField} role="group" aria-label="Checklist">
-          <span className={styles.cardLabel} aria-hidden="true">
-            Checklist
-          </span>
-          <ul className={styles.checklist}>
-            {details.checklist.map((item, index) => (
-              <li
-                key={item.id}
-                className={`${styles.checkItem} ${item.completed ? styles.done : ""}`}
-              >
-                <input
-                  type="checkbox"
-                  aria-labelledby={`item-${item.id}`}
-                  checked={item.completed}
-                  onChange={(event) =>
-                    changeItem(item.id, { completed: event.target.checked })
-                  }
-                />
-                <input
-                  className={styles.checkText}
-                  id={`item-${item.id}`}
-                  aria-label="Checklist item"
-                  value={item.text}
-                  onChange={(event) =>
-                    changeItem(item.id, { text: event.target.value })
-                  }
-                />
-                <button
-                  className={styles.action}
-                  type="button"
-                  aria-label={`Move ${item.text} up`}
-                  disabled={index === 0}
-                  onClick={() => moveItem(index, -1)}
-                >
-                  <UpIcon />
-                </button>
-                <button
-                  className={styles.action}
-                  type="button"
-                  aria-label={`Move ${item.text} down`}
-                  disabled={index === details.checklist.length - 1}
-                  onClick={() => moveItem(index, 1)}
-                >
-                  <DownIcon />
-                </button>
-                <button
-                  className={`${styles.action} ${styles.remove}`}
-                  type="button"
-                  aria-label={`Delete ${item.text}`}
-                  onClick={() =>
-                    setItems((items) => items.filter((i) => i.id !== item.id))
-                  }
-                >
-                  ×
-                </button>
-              </li>
-            ))}
-            <li className={styles.checkItem}>
-              <PlusIcon />
-              <input
-                className={styles.checkText}
-                aria-label="New item"
-                placeholder="Add item"
-                value={newItem}
-                onChange={(event) => setNewItem(event.target.value)}
-                onKeyDown={(event) => event.key === "Enter" && addItem()}
-              />
-            </li>
-          </ul>
-        </div>
+        <Checklist
+          items={details.checklist}
+          newItem={newItem}
+          onItemsChange={setItems}
+          onNewItemChange={setNewItem}
+          onAdd={addItem}
+        />
         <div className={styles.cardFooter}>
           <button
             className={`${styles.tool} ${styles.deleteTask}`}
@@ -485,5 +378,156 @@ export function TaskCard({
         </div>
       </div>
     </dialog>
+  );
+}
+
+function PlaceField({
+  task,
+  lists,
+  today,
+  placement,
+  onChange,
+}: {
+  task: Task;
+  lists: TaskList[];
+  today: string;
+  placement: TaskDetails["placement"];
+  onChange: (placement: TaskDetails["placement"]) => void;
+}) {
+  const placeList = useRef<HTMLDivElement>(null);
+  const place = placement.date !== undefined ? "date" : placement.listId;
+  return (
+    <div className={styles.cardField}>
+      <span className={styles.cardLabel}>Move to</span>
+      <div className={styles.cardPlace}>
+        <Dropdown
+          label="Move to"
+          list={placeList}
+          value={place}
+          options={[
+            { value: "date", label: "Date" },
+            ...lists.map((list) => ({ value: list.id, label: list.title })),
+          ]}
+          onChange={(next) =>
+            onChange(
+              next === "date"
+                ? { date: "date" in task ? task.date : today }
+                : { listId: next },
+            )
+          }
+        />
+        {placement.date && (
+          <input
+            className={styles.dateInput}
+            type="date"
+            aria-label="Date"
+            required
+            value={placement.date}
+            onChange={(event) =>
+              event.target.value && onChange({ date: event.target.value })
+            }
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Checklist({
+  items,
+  newItem,
+  onItemsChange,
+  onNewItemChange,
+  onAdd,
+}: {
+  items: ChecklistItem[];
+  newItem: string;
+  onItemsChange: (change: (items: ChecklistItem[]) => ChecklistItem[]) => void;
+  onNewItemChange: (text: string) => void;
+  onAdd: () => void;
+}) {
+  const changeItem = (id: string, change: Partial<ChecklistItem>) =>
+    onItemsChange((items) =>
+      items.map((item) => (item.id === id ? { ...item, ...change } : item)),
+    );
+  function moveItem(from: number, step: number) {
+    onItemsChange((items) => {
+      const next = [...items];
+      next.splice(from + step, 0, ...next.splice(from, 1));
+      return next;
+    });
+  }
+
+  return (
+    <div className={styles.cardField} role="group" aria-label="Checklist">
+      <span className={styles.cardLabel} aria-hidden="true">
+        Checklist
+      </span>
+      <ul className={styles.checklist}>
+        {items.map((item, index) => (
+          <li
+            key={item.id}
+            className={`${styles.checkItem} ${item.completed ? styles.done : ""}`}
+          >
+            <input
+              type="checkbox"
+              aria-labelledby={`item-${item.id}`}
+              checked={item.completed}
+              onChange={(event) =>
+                changeItem(item.id, { completed: event.target.checked })
+              }
+            />
+            <input
+              className={styles.checkText}
+              id={`item-${item.id}`}
+              aria-label="Checklist item"
+              value={item.text}
+              onChange={(event) =>
+                changeItem(item.id, { text: event.target.value })
+              }
+            />
+            <button
+              className={styles.action}
+              type="button"
+              aria-label={`Move ${item.text} up`}
+              disabled={index === 0}
+              onClick={() => moveItem(index, -1)}
+            >
+              <UpIcon />
+            </button>
+            <button
+              className={styles.action}
+              type="button"
+              aria-label={`Move ${item.text} down`}
+              disabled={index === items.length - 1}
+              onClick={() => moveItem(index, 1)}
+            >
+              <DownIcon />
+            </button>
+            <button
+              className={`${styles.action} ${styles.remove}`}
+              type="button"
+              aria-label={`Delete ${item.text}`}
+              onClick={() =>
+                onItemsChange((items) => items.filter((i) => i.id !== item.id))
+              }
+            >
+              ×
+            </button>
+          </li>
+        ))}
+        <li className={styles.checkItem}>
+          <PlusIcon />
+          <input
+            className={styles.checkText}
+            aria-label="New item"
+            placeholder="Add item"
+            value={newItem}
+            onChange={(event) => onNewItemChange(event.target.value)}
+            onKeyDown={(event) => event.key === "Enter" && onAdd()}
+          />
+        </li>
+      </ul>
+    </div>
   );
 }
