@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type RefObject,
+} from "react";
 import type { TaskList } from "../src/planner";
 import { createList, deleteList, moveList, renameList } from "./actions";
 import { startDrag } from "./drag";
@@ -36,7 +42,6 @@ export function ListTabs({
   const { save, alert } = useSave();
   const refocusTab = () => setRefocus((n) => n + 1);
   const index = lists.indexOf(selected);
-  const count = deleting ? countOf(deleting) : 0;
 
   useEffect(() => {
     if (refocus)
@@ -142,60 +147,19 @@ export function ListTabs({
           editing === list ? (
             input("List name")
           ) : (
-            <span
+            <ListTab
               key={list.id}
-              className={styles.tabItem}
-              role="presentation"
-              data-item={list.id}
-              onPointerDown={(event) =>
-                !busy &&
-                startDrag(event, {
-                  zone: "lists",
-                  axis: "x",
-                  ghost: styles.ghost,
-                  onDrop: (_, index) => reorder(list, index),
-                })
-              }
-            >
-              <button
-                className={styles.tab}
-                id={tabId(list)}
-                type="button"
-                role="tab"
-                title={list.title}
-                aria-selected={list === selected}
-                tabIndex={list === selected ? 0 : -1}
-                disabled={busy}
-                onClick={() => onSelect(list)}
-                onKeyDown={onTabKeyDown}
-              >
-                {list.title}
-              </button>
-              {managing && (
-                <>
-                  <button
-                    className={styles.action}
-                    type="button"
-                    aria-label={`Rename ${list.title}`}
-                    disabled={busy}
-                    onClick={() => startEditing(list)}
-                  >
-                    <EditIcon />
-                  </button>
-                  {lists.length > 1 && (
-                    <button
-                      className={`${styles.action} ${styles.remove}`}
-                      type="button"
-                      aria-label={`Delete ${list.title}`}
-                      disabled={busy}
-                      onClick={() => askToDelete(list)}
-                    >
-                      ×
-                    </button>
-                  )}
-                </>
-              )}
-            </span>
+              list={list}
+              selected={list === selected}
+              managing={managing}
+              busy={busy}
+              deletable={lists.length > 1}
+              onSelect={() => onSelect(list)}
+              onKeyDown={onTabKeyDown}
+              onRename={() => startEditing(list)}
+              onDelete={() => askToDelete(list)}
+              onDrop={(index) => reorder(list, index)}
+            />
           ),
         )}
         {editing === "new" && input("New list")}
@@ -221,34 +185,138 @@ export function ListTabs({
       >
         <CogIcon />
       </button>
-      <dialog
-        className={styles.confirm}
-        ref={confirm}
-        aria-labelledby="delete-list"
+      <DeleteListDialog
+        dialog={confirm}
+        title={deleting?.title}
+        count={deleting ? countOf(deleting) : 0}
         onClose={refocusTab}
-      >
-        <p id="delete-list">
-          Delete “{deleting?.title}”
-          {count > 0 && ` and its ${count} ${count === 1 ? "task" : "tasks"}`}?
-        </p>
-        <div className={styles.confirmActions}>
-          <button
-            className={styles.tool}
-            type="button"
-            autoFocus
-            onClick={() => confirm.current?.close()}
-          >
-            Cancel
-          </button>
-          <button
-            className={`${styles.tool} ${styles.destructive}`}
-            type="button"
-            onClick={remove}
-          >
-            Delete
-          </button>
-        </div>
-      </dialog>
+        onDelete={remove}
+      />
     </div>
+  );
+}
+
+function ListTab({
+  list,
+  selected,
+  managing,
+  busy,
+  deletable,
+  onSelect,
+  onKeyDown,
+  onRename,
+  onDelete,
+  onDrop,
+}: {
+  list: TaskList;
+  selected: boolean;
+  managing: boolean;
+  busy: boolean;
+  deletable: boolean;
+  onSelect: () => void;
+  onKeyDown: (event: KeyboardEvent) => void;
+  onRename: () => void;
+  onDelete: () => void;
+  onDrop: (index: number) => void;
+}) {
+  return (
+    <span
+      className={styles.tabItem}
+      role="presentation"
+      data-item={list.id}
+      onPointerDown={(event) =>
+        !busy &&
+        startDrag(event, {
+          zone: "lists",
+          axis: "x",
+          ghost: styles.ghost,
+          onDrop: (_, index) => onDrop(index),
+        })
+      }
+    >
+      <button
+        className={styles.tab}
+        id={tabId(list)}
+        type="button"
+        role="tab"
+        title={list.title}
+        aria-selected={selected}
+        tabIndex={selected ? 0 : -1}
+        disabled={busy}
+        onClick={onSelect}
+        onKeyDown={onKeyDown}
+      >
+        {list.title}
+      </button>
+      {managing && (
+        <>
+          <button
+            className={styles.action}
+            type="button"
+            aria-label={`Rename ${list.title}`}
+            disabled={busy}
+            onClick={onRename}
+          >
+            <EditIcon />
+          </button>
+          {deletable && (
+            <button
+              className={`${styles.action} ${styles.remove}`}
+              type="button"
+              aria-label={`Delete ${list.title}`}
+              disabled={busy}
+              onClick={onDelete}
+            >
+              ×
+            </button>
+          )}
+        </>
+      )}
+    </span>
+  );
+}
+
+function DeleteListDialog({
+  dialog,
+  title,
+  count,
+  onClose,
+  onDelete,
+}: {
+  dialog: RefObject<HTMLDialogElement | null>;
+  title: string | undefined;
+  count: number;
+  onClose: () => void;
+  onDelete: () => void;
+}) {
+  return (
+    <dialog
+      className={styles.confirm}
+      ref={dialog}
+      aria-labelledby="delete-list"
+      onClose={onClose}
+    >
+      <p id="delete-list">
+        Delete “{title}”
+        {count > 0 && ` and its ${count} ${count === 1 ? "task" : "tasks"}`}?
+      </p>
+      <div className={styles.confirmActions}>
+        <button
+          className={styles.tool}
+          type="button"
+          autoFocus
+          onClick={() => dialog.current?.close()}
+        >
+          Cancel
+        </button>
+        <button
+          className={`${styles.tool} ${styles.destructive}`}
+          type="button"
+          onClick={onDelete}
+        >
+          Delete
+        </button>
+      </div>
+    </dialog>
   );
 }
