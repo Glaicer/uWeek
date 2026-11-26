@@ -27,6 +27,47 @@ function itemsOf(zone: Element): HTMLElement[] {
   return [...zone.querySelectorAll<HTMLElement>("[data-item]")];
 }
 
+function pressTargetUnder(card: DOMRect): HTMLElement | null {
+  return (
+    [...document.querySelectorAll<HTMLElement>("[data-drag-press]")].find(
+      (element) => {
+        const box = element.getBoundingClientRect();
+        return (
+          box.width > 0 &&
+          box.left < card.right &&
+          box.right > card.left &&
+          box.top < card.bottom &&
+          box.bottom > card.top
+        );
+      },
+    ) ?? null
+  );
+}
+
+function insertionIndex(
+  others: HTMLElement[],
+  axis: DragOptions["axis"],
+  pointer: { x: number; y: number },
+): number {
+  const coordinate = axis === "x" ? pointer.x : pointer.y;
+  return others.filter((other) => {
+    const box = other.getBoundingClientRect();
+    return axis === "x"
+      ? box.left + box.width / 2 < coordinate
+      : box.top + box.height / 2 < coordinate;
+  }).length;
+}
+
+function insertionMark(
+  zone: HTMLElement,
+  others: HTMLElement[],
+  index: number,
+): [HTMLElement, string] {
+  if (index < others.length) return [others[index], "before"];
+  if (others.length) return [others[index - 1], "after"];
+  return [zone, "start"];
+}
+
 export function startDrag(
   event: ReactPointerEvent<HTMLElement>,
   { zone: name, axis, ghost: ghostClass, onDrop }: DragOptions,
@@ -79,21 +120,7 @@ export function startDrag(
     if (!ghost) return;
     ghost.style.transform = `translate(${pointer.x - offset.x}px, ${pointer.y - offset.y}px)`;
     const under = document.elementFromPoint(pointer.x, pointer.y);
-    const card = ghost.getBoundingClientRect();
-    press(
-      [...document.querySelectorAll<HTMLElement>("[data-drag-press]")].find(
-        (element) => {
-          const box = element.getBoundingClientRect();
-          return (
-            box.width > 0 &&
-            box.left < card.right &&
-            box.right > card.left &&
-            box.top < card.bottom &&
-            box.bottom > card.top
-          );
-        },
-      ) ?? null,
-    );
+    press(pressTargetUnder(ghost.getBoundingClientRect()));
     const zone = under?.closest<HTMLElement>(zones);
     if (!zone) {
       target = null;
@@ -103,17 +130,9 @@ export function startDrag(
     const others = itemsOf(zone).filter(
       (other) => other.dataset.item !== item.dataset.item,
     );
-    const coordinate = axis === "x" ? pointer.x : pointer.y;
-    const index = others.filter((other) => {
-      const box = other.getBoundingClientRect();
-      return axis === "x"
-        ? box.left + box.width / 2 < coordinate
-        : box.top + box.height / 2 < coordinate;
-    }).length;
+    const index = insertionIndex(others, axis, pointer);
     target = { zone, index };
-    if (index < others.length) mark(others[index], "before");
-    else if (others.length) mark(others[index - 1], "after");
-    else mark(zone, "start");
+    mark(...insertionMark(zone, others, index));
   }
 
   function press(element: HTMLElement | null) {
