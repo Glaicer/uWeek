@@ -9,6 +9,8 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type Ref,
+  type TouchEvent,
 } from "react";
 import {
   addDays,
@@ -20,6 +22,7 @@ import type { Placement } from "../src/model";
 import type { Task, TaskList } from "../src/planner";
 import { placeOf, placed } from "../src/task-edits";
 import { createTask, listTasks, saveTimeZone, updateTask } from "./actions";
+import { DayStrip, someday } from "./day-strip";
 import { GoTo } from "./go-to";
 import { tabId, ListTabs } from "./list-tabs";
 import { Search } from "./search";
@@ -31,6 +34,8 @@ import {
   SelectedList,
   type Move,
   Mover,
+  type Landing,
+  LandingDay,
 } from "./shared";
 import { TaskCard } from "./task-card";
 import {
@@ -47,9 +52,14 @@ const shortcutHints: Record<string, string> = {
   ArrowRight: "→",
 };
 
-const minRows = 5;
+const minRows = 4;
+const narrow = "(max-width: 600px)";
+const swipeDistance = 60;
+// why: today's bottom rule overhangs the band by 1px, and 8px of desk below it shows where the day ends
+const todayClearance = 9;
 
 function Band({
+  ref,
   heading,
   aside,
   place,
@@ -60,6 +70,7 @@ function Band({
   children,
   onEmptyClick,
 }: {
+  ref?: Ref<HTMLElement>;
   heading: ReactNode;
   aside?: ReactNode;
   place: string;
@@ -74,6 +85,7 @@ function Band({
   const filled = children?.length ?? 0;
   return (
     <section
+      ref={ref}
       className={[styles.band, className, current && styles.today]
         .filter(Boolean)
         .join(" ")}
@@ -95,6 +107,9 @@ function Band({
         data-place={place}
         role={panelOf ? "tabpanel" : undefined}
         aria-labelledby={panelOf}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) onEmptyClick?.();
+        }}
       >
         {children}
         {Array.from({ length: rows - filled }, (_, row) =>
@@ -165,9 +180,10 @@ function WeekLink({
   pressed: boolean;
   children: ReactNode;
 }) {
+  const arrow = shortcut === "ArrowLeft" || shortcut === "ArrowRight";
   return (
     <Link
-      className={styles.tool}
+      className={arrow ? `${styles.tool} ${styles.weekArrow}` : styles.tool}
       aria-label={label}
       href={href}
       aria-keyshortcuts={shortcut}
@@ -181,10 +197,13 @@ function WeekLink({
 
 export function KeepAcrossWeeks({ children }: { children: ReactNode }) {
   const selected = useState<string>();
+  const landing = useState<Landing>();
   const moverRef = useRef<Move>(null);
   return (
     <SelectedList value={selected}>
-      <Mover value={moverRef}>{children}</Mover>
+      <LandingDay value={landing}>
+        <Mover value={moverRef}>{children}</Mover>
+      </LandingDay>
     </SelectedList>
   );
 }
@@ -231,6 +250,23 @@ export function Week({
   );
   const selected = lists.find((list) => list.id === selectedId) ?? lists[0];
   useEffect(() => rememberId(selected.id), [rememberId, selected.id]);
+  const [landing, setLanding] = useContext(LandingDay);
+  const [day, setDay] = useState(() => {
+    if (focused) return "date" in focused ? focused.date : someday;
+    if (landing) return landing === "first" ? dates[0] : dates[6];
+    return dates.includes(today) ? today : dates[0];
+  });
+  useEffect(() => setLanding(undefined), [setLanding]);
+  const headerRef = useRef<HTMLElement>(null);
+  const todayRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (focusId || !todayRef.current || !headerRef.current) return;
+    const band = todayRef.current.getBoundingClientRect();
+    const below = band.bottom + todayClearance - innerHeight;
+    const room = band.top - headerRef.current.getBoundingClientRect().bottom;
+    if (below > 0 && room > 0) scrollBy(0, Math.min(below, room));
+  }, [focusId]);
+  const swipe = useRef<{ x: number; y: number } | null>(null);
   const [editing, setEditing] = useState<string[]>([]);
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -250,11 +286,11 @@ export function Week({
   const draftsByPlace = places.map((place) =>
     drafts.filter((draft) => placeOf(draft.placement) === place),
   );
-  const counts = byPlace.map(
+  const filled = byPlace.map(
     (place, index) => place.length + draftsByPlace[index].length,
   );
   // why: the tab bar takes the Someday band's first row
-  counts[7] += 1;
+  const counts = filled.with(7, filled[7] + 1);
   // why: band i faces band i+4 across the spine (Mon↔Fri … Thu↔Someday, or Sun↔Thu … Wed↔Someday) and keeps the same rows so the rules line up
   const rows = counts.map((count, band) =>
     Math.max(minRows, Math.max(count, counts[(band + 4) % 8]) + 1),
@@ -287,6 +323,11 @@ export function Week({
     const home = tasks
       .filter((other) => placeOf(other) === placeOf(task))
       .indexOf(task);
+    index = Math.min(
+      index,
+      tasks.filter((other) => other !== task && placeOf(other) === place)
+        .length,
+    );
     setTasks((tasks) => placed(tasks, movedTo(task, placement), index));
     save(async () => {
       try {
@@ -360,6 +401,37 @@ export function Week({
     return children;
   }
 
+  function step(by: number) {
+    const index = dates.indexOf(day);
+    if (index < 0) return;
+    const next = index + by;
+    if (next < 0 || next > 6) {
+      setLanding(next < 0 ? "last" : "first");
+      router.push(next < 0 ? previousWeek : nextWeek);
+    } else setDay(dates[next]);
+  }
+  function onTouchStart(event: TouchEvent) {
+    const touch = event.touches[0];
+    swipe.current =
+      event.touches.length === 1 &&
+      !(event.target as Element).closest('[role="tablist"], input, textarea')
+        ? { x: touch.clientX, y: touch.clientY }
+        : null;
+  }
+  function onTouchMove() {
+    if (document.documentElement.dataset.dragging) swipe.current = null;
+  }
+  function onTouchEnd(event: TouchEvent) {
+    const start = swipe.current;
+    swipe.current = null;
+    if (!start || !matchMedia(narrow).matches) return;
+    const touch = event.changedTouches[0];
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    if (Math.abs(dx) >= swipeDistance && Math.abs(dx) > 2 * Math.abs(dy))
+      step(dx < 0 ? 1 : -1);
+  }
+
   function deleted(list: TaskList) {
     const rest = lists.filter((l) => l !== list);
     setLists(rest);
@@ -372,7 +444,7 @@ export function Week({
 
   return (
     <main className={styles.page}>
-      <header className={styles.header}>
+      <header className={styles.header} ref={headerRef}>
         <div className={styles.title}>
           <h1 className={styles.week}>Week {weekNumber(dates)}</h1>
           <span className={styles.range}>{weekRange(dates)}</span>
@@ -406,17 +478,26 @@ export function Week({
               );
               if (!target) return;
               if ("listId" in target) setSelectedId(target.listId);
+              setDay("date" in target ? target.date : someday);
               setFocus((focus) => ({ id: target.id, visit: focus.visit + 1 }));
             }}
           />
           {menu}
           <Tool
             primary
-            onClick={() => open(dates.includes(today) ? today : dates[0])}
+            onClick={() => open(day === someday ? selected.id : day)}
           >
             New task
           </Tool>
         </nav>
+        <DayStrip
+          dates={dates}
+          today={today}
+          day={day}
+          listId={selected.id}
+          filled={filled.map(Boolean)}
+          onSelect={setDay}
+        />
       </header>
       <div
         className={`${styles.flip} ${styles.previous}`}
@@ -434,13 +515,20 @@ export function Week({
       >
         ›
       </div>
-      <div className={styles.spread}>
+      <div
+        className={styles.spread}
+        onTouchStart={onTouchStart}
+        onTouchMove={onTouchMove}
+        onTouchEnd={onTouchEnd}
+      >
         {days.map((date, index) => {
           const key = dates[index];
           const isToday = key === today;
           return (
             <Band
               key={key}
+              ref={isToday ? todayRef : undefined}
+              className={key === day ? undefined : styles.away}
               place={key}
               current={isToday}
               rows={rows[index]}
@@ -461,7 +549,7 @@ export function Week({
           );
         })}
         <Band
-          className={styles.someday}
+          className={`${styles.someday} ${day === someday ? "" : styles.away}`}
           place={selected.id}
           rows={rows[7] - 1}
           panelOf={tabId(selected)}

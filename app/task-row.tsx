@@ -258,7 +258,11 @@ export function TaskRow({
           axis: "y",
           ghost: styles.ghost,
           onDrop: (zone, index) =>
-            moverRef.current?.(task, zone.dataset.place!, index),
+            moverRef.current?.(
+              task,
+              zone.dataset.place!,
+              "append" in zone.dataset ? Infinity : index,
+            ),
         })
       }
     >

@@ -144,3 +144,10 @@ export const SelectedList = createContext<
 export type Move = (task: Task, place: string, index: number) => void;
 
 export const Mover = createContext<RefObject<Move | null>>({ current: null });
+
+export type Landing = "first" | "last" | undefined;
+
+export const LandingDay = createContext<[Landing, (side: Landing) => void]>([
+  undefined,
+  () => {},
+]);

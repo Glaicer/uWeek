@@ -168,9 +168,9 @@
   cursor: not-allowed;
 }
 
-.sent {
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--rule);
+.notice {
+  margin: 0 0 24px;
+  overflow-wrap: anywhere;
 }
 
 .error {

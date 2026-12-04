@@ -15,7 +15,7 @@ export default async function SignInPage({
   return (
     <SignInModal lead="Sign in with a link sent to your email." delayed>
       {error && (
-        <p className={styles.error} role="alert">
+        <p className={styles.notice} role="alert">
           {provider === "google"
             ? "Google sign-in didn't finish. Try again or sign in with an email link."
             : "This link has expired or was already used. Request a new one."}
