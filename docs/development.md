@@ -31,6 +31,8 @@ pnpm test:e2e
 
 `pnpm test:e2e`: Playwright applies migrations to `uweek_test` and starts its own `next dev` on port 4172 with a separate build folder `.next-e2e`, so it doesn't interfere with a running `pnpm dev`. Emails are captured through `MAIL_OUTBOX_DIR=test-results/outbox`.
 
+`pnpm test:coverage` runs both suites with coverage for Repowise: vitest writes `coverage/lcov.info`, then Playwright runs with `E2E_COVERAGE=1` (V8 coverage of its `next dev` and of the Chromium pages) and `node tests/coverage.ts` maps it to the sources in `coverage/e2e/lcov.info`. Repowise discovers both reports and merges them per file.
+
 ## Branches and releases
 
 - `main` is production: Vercel builds and deploys every push to it. Nobody commits or pushes to it directly; a GitHub ruleset allows changes only through a pull request merged with a merge commit, and blocks force pushes and deletion.

@@ -7,6 +7,8 @@ import {
   repeatOn,
   sameRepeat,
   startRepeat,
+  toggleWeekday,
+  withInterval,
   type TaskDetails,
 } from "./task-edits";
 
@@ -281,5 +283,43 @@ describe("sameRepeat", () => {
         { every: "day", interval: 2, until: "2027-01-02" },
       ),
     ).toBe(false);
+  });
+});
+
+describe("withInterval", () => {
+  const daily: Repeat = { every: "day", interval: 2, until: null };
+
+  test("a whole interval from 1 to 999 replaces the old one", () => {
+    expect(withInterval(daily, 1)).toEqual({ ...daily, interval: 1 });
+    expect(withInterval(daily, 999)).toEqual({ ...daily, interval: 999 });
+  });
+
+  test("an empty, fractional or out-of-range interval is refused", () => {
+    for (const interval of [0, 1000, 1.5, Number.NaN])
+      expect(withInterval(daily, interval)).toBeNull();
+  });
+});
+
+describe("toggleWeekday", () => {
+  const weekly = {
+    every: "week",
+    interval: 1,
+    until: null,
+    weekdays: [1, 4],
+  } satisfies Repeat;
+
+  test("a day that is off is added in weekday order", () => {
+    expect(toggleWeekday(weekly, 2)).toEqual({
+      ...weekly,
+      weekdays: [1, 2, 4],
+    });
+  });
+
+  test("a day that is on is removed", () => {
+    expect(toggleWeekday(weekly, 1)).toEqual({ ...weekly, weekdays: [4] });
+  });
+
+  test("the last day that is on cannot be removed", () => {
+    expect(toggleWeekday({ ...weekly, weekdays: [4] }, 4)).toBeNull();
   });
 });

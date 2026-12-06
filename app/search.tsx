@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRef, useState, useTransition } from "react";
 import type { SearchPage } from "../src/planner";
 import { searchTasks } from "./actions";
+import { SearchIcon } from "./icons";
 import styles from "./week.module.css";
 
 export function Search({ onSelect }: { onSelect: (id: string) => void }) {
@@ -30,6 +31,12 @@ export function Search({ onSelect }: { onSelect: (id: string) => void }) {
     });
   }
 
+  function open(id: string) {
+    dialog.current?.close();
+    if (new URL(window.location.href).searchParams.get("focus") === id)
+      onSelect(id);
+  }
+
   return (
     <>
       <button
@@ -39,13 +46,7 @@ export function Search({ onSelect }: { onSelect: (id: string) => void }) {
         title="Search tasks"
         onClick={() => dialog.current?.showModal()}
       >
-        <svg width="1em" height="1em" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M0 0h24v24H0z" fill="none" />
-          <path
-            fill="currentColor"
-            d="M18 10c0-4.41-3.59-8-8-8s-8 3.59-8 8s3.59 8 8 8c1.85 0 3.54-.63 4.9-1.69l5.1 5.1L21.41 20l-5.1-5.1A8 8 0 0 0 18 10M4 10c0-3.31 2.69-6 6-6s6 2.69 6 6s-2.69 6-6 6s-6-2.69-6-6"
-          />
-        </svg>
+        <SearchIcon />
       </button>
       <dialog
         className={`${styles.card} ${styles.search}`}
@@ -99,70 +100,83 @@ export function Search({ onSelect }: { onSelect: (id: string) => void }) {
         {error && <p role="alert">Couldn&apos;t search. Try again.</p>}
         <div aria-live="polite" aria-busy={pending}>
           {pending && <p className={styles.searchStatus}>Searching…</p>}
-          {!pending && result?.items.length === 0 && (
-            <p className={styles.searchStatus}>No tasks found.</p>
-          )}
           {result && (
-            <>
-              <ul className={styles.searchResults}>
-                {result.items.map((item) => (
-                  <li key={item.id}>
-                    <Link
-                      className={styles.searchResult}
-                      href={`/?focus=${item.id}`}
-                      prefetch={false}
-                      aria-label={item.title}
-                      onClick={() => {
-                        dialog.current?.close();
-                        if (
-                          new URL(window.location.href).searchParams.get(
-                            "focus",
-                          ) === item.id
-                        )
-                          onSelect(item.id);
-                      }}
-                    >
-                      <span className={styles.searchResultTitle}>
-                        {item.title}
-                        {item.repeats && (
-                          <span className={styles.searchStatus}>
-                            {" "}
-                            · Repeats
-                          </span>
-                        )}
-                      </span>
-                      {item.notes && (
-                        <span className={styles.searchNotes}>{item.notes}</span>
-                      )}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-              {(cursors.length > 1 || result.nextCursor !== null) && (
-                <div className={styles.searchPages}>
-                  <button
-                    className={styles.tool}
-                    type="button"
-                    disabled={pending || cursors.length === 1}
-                    onClick={() => search(cursors.slice(0, -1))}
-                  >
-                    Previous results
-                  </button>
-                  <span>Page {cursors.length}</span>
-                  <button
-                    className={styles.tool}
-                    type="button"
-                    disabled={pending || result.nextCursor === null}
-                    onClick={() => search([...cursors, result.nextCursor!])}
-                  >
-                    Next results
-                  </button>
-                </div>
-              )}
-            </>
+            <SearchResults
+              result={result}
+              cursors={cursors}
+              pending={pending}
+              onPage={search}
+              onOpen={open}
+            />
           )}
         </div>
       </dialog>
+    </>
+  );
+}
+
+function SearchResults({
+  result,
+  cursors,
+  pending,
+  onPage,
+  onOpen,
+}: {
+  result: SearchPage;
+  cursors: number[];
+  pending: boolean;
+  onPage: (cursors: number[]) => void;
+  onOpen: (id: string) => void;
+}) {
+  return (
+    <>
+      {!pending && result.items.length === 0 && (
+        <p className={styles.searchStatus}>No tasks found.</p>
+      )}
+      <ul className={styles.searchResults}>
+        {result.items.map((item) => (
+          <li key={item.id}>
+            <Link
+              className={styles.searchResult}
+              href={`/?focus=${item.id}`}
+              prefetch={false}
+              aria-label={item.title}
+              onClick={() => onOpen(item.id)}
+            >
+              <span className={styles.searchResultTitle}>
+                {item.title}
+                {item.repeats && (
+                  <span className={styles.searchStatus}> · Repeats</span>
+                )}
+              </span>
+              {item.notes && (
+                <span className={styles.searchNotes}>{item.notes}</span>
+              )}
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {(cursors.length > 1 || result.nextCursor !== null) && (
+        <div className={styles.searchPages}>
+          <button
+            className={styles.tool}
+            type="button"
+            disabled={pending || cursors.length === 1}
+            onClick={() => onPage(cursors.slice(0, -1))}
+          >
+            Previous results
+          </button>
+          <span>Page {cursors.length}</span>
+          <button
+            className={styles.tool}
+            type="button"
+            disabled={pending || result.nextCursor === null}
+            onClick={() => onPage([...cursors, result.nextCursor!])}
+          >
+            Next results
+          </button>
+        </div>
+      )}
     </>
   );
 }

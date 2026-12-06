@@ -1,5 +1,26 @@
 import { describe, expect, test } from "vitest";
-import { monthWeeks, todayIn, weekNumber, weekOf } from "./calendar";
+import {
+  formatDate,
+  monthWeeks,
+  todayIn,
+  validCalendarDate,
+  weekNumber,
+  weekOf,
+} from "./calendar";
+
+describe("validCalendarDate", () => {
+  test("accepts a real day and rejects other shapes and impossible days", () => {
+    expect(validCalendarDate("2026-11-09")).toBe(true);
+    expect(validCalendarDate("2026-11-9")).toBe(false);
+    expect(validCalendarDate("2026-02-30")).toBe(false);
+  });
+});
+
+describe("formatDate", () => {
+  test("writes the day, month name and year in Russian without the year suffix", () => {
+    expect(formatDate(new Date(2026, 10, 9))).toBe("9 ноября 2026");
+  });
+});
 
 describe("todayIn", () => {
   const instant = new Date("2026-11-14T22:30:00Z");

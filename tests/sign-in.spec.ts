@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { googleClientId } from "./google";
 import { signIn, signInLinkFor, uniqueEmail } from "./mail";
 
@@ -6,6 +6,19 @@ test("a visitor without a session is sent to sign in", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveURL(/\/sign-in$/);
   await expect(page.getByRole("textbox", { name: "Email" })).toBeVisible();
+});
+
+test("the sign-in form sits over a sample week that can't be used", async ({
+  page,
+}) => {
+  await page.goto("/sign-in");
+  await expect(page.getByText("Ship the release")).toBeVisible();
+  await expect(page.getByRole("button", { name: "New task" })).toHaveCount(0);
+  await expect(
+    page.getByRole("dialog", { name: "uWeek" }).getByRole("textbox", {
+      name: "Email",
+    }),
+  ).toBeVisible();
 });
 
 test("a visitor signs in with the emailed link, stays signed in after a browser restart and signs out", async ({
@@ -18,9 +31,16 @@ test("a visitor signs in with the emailed link, stays signed in after a browser 
   await page.goto("/sign-in");
   await page.getByRole("textbox", { name: "Email" }).fill(email);
   await page.getByRole("button", { name: "Send link" }).click();
-  await expect(page.getByRole("status")).toHaveText(
+  const confirmation = page.getByRole("status");
+  await expect(confirmation).toHaveText(
     `Check your email. We sent a sign-in link to ${email}.`,
   );
+  await expect(confirmation.locator("strong")).toHaveText(email);
+  await expect(confirmation).toHaveCSS("border-bottom-width", "0px");
+  await expect(page.getByRole("textbox", { name: "Email" })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Continue with Google" }),
+  ).toBeEnabled();
   await page.goto(await signInLinkFor(email));
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/$/);

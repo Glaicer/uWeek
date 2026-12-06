@@ -38,6 +38,7 @@
 | Ошибки в GlitchTip | **@sentry/nextjs** | 11.16.0 | 14 | MIT, peer `next ^16`. GlitchTip принимает протокол Sentry; включены только ошибки (`onRequestError` и клиентский `Sentry.init`), без трейсинга, сессий и replay, без `withSentryConfig` и загрузки source maps. Выбор владельца 2026-11-22. | docs.sentry.io (Next.js manual setup); glitchtip.com/sdkdocs/javascript-nextjs |
 | Unit- и интеграционные тесты | **vitest** + **vite** (dev) | 5.1.0 / 8.3.8 | 03 | MIT. Чистые правила (календарь и часовые пояса, серии, перенос) и слой операций на настоящем Postgres (`uweek_test`). Поставлен в 03 ради первого интеграционного теста (решение владельца 2026-11-15). Понимает импорты без расширений и текущий `tsconfig`; 67 пакетов с vite. Playwright остаётся seam сценариев пользователя. | npm registry (peer `vite ^6.4 \|\| ^7 \|\| ^8`) |
 | Покрытие тестов | **@vitest/coverage-v8** (dev) | 5.1.0 | Настройка Repowise | MIT. Собирает локальный LCOV для Repowise. Версия совпадает с Vitest по точному peer-требованию. | npm registry; [Vitest Coverage](https://vitest.dev/guide/coverage) |
+| Покрытие e2e | **monocart-coverage-reports** (dev) | 3.3.0 | Настройка Repowise | MIT, 38 пакетов, только dev. Переводит V8-покрытие `next dev` (`NODE_V8_COVERAGE`) и браузера (`page.coverage`) через source maps Turbopack в LCOV по исходникам; без него пришлось бы писать разбор чанков и слияние вручную. Выбор владельца 2026-11-26. | npm registry; README и skill пакета |
 
 ## Явно не берем
 

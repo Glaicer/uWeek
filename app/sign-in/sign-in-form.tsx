@@ -10,8 +10,9 @@ export function SignInForm() {
   const [state, action, pending] = useActionState(requestSignInLink, idle);
   if (state.status === "sent")
     return (
-      <p className={styles.sent} role="status">
-        Check your email. We sent a sign-in link to {state.email}.
+      <p className={styles.notice} role="status">
+        Check your email. We sent a sign-in link to{" "}
+        <strong>{state.email}</strong>.
       </p>
     );
   return (

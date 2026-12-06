@@ -100,6 +100,123 @@ export async function handleApiRequest(
   }
 }
 
+type Context = {
+  userId: string;
+  id: string;
+  query: Record<string, string>;
+  request: Request;
+  now: Date;
+};
+type Handler = (context: Context) => Promise<Response>;
+type Route = { path: string[]; methods: Record<string, Handler> };
+
+const noQuery =
+  (handler: Handler): Handler =>
+  (context) => {
+    requireEmptyQuery(context.query);
+    return handler(context);
+  };
+
+const setCompleted = (completed: boolean) =>
+  noQuery(async ({ userId, id }) =>
+    json(await updateTask(userId, id, { completed })),
+  );
+
+const routes: Route[] = [
+  {
+    path: ["tasks"],
+    methods: {
+      GET: async ({ userId, query, now }) =>
+        json(await queryTasks(userId, query, now)),
+      POST: noQuery(async ({ userId, request }) => {
+        const task = await createTask(userId, await jsonBody(request));
+        return json(task, 201, { Location: `${prefix}/tasks/${task.id}` });
+      }),
+    },
+  },
+  {
+    path: ["tasks", ":id"],
+    methods: {
+      GET: noQuery(async ({ userId, id, now }) =>
+        json(await getTask(userId, id, now)),
+      ),
+      PATCH: async ({ userId, id, query, request }) =>
+        json(
+          await updateTask(
+            userId,
+            id,
+            await jsonBody(request),
+            scopeQuery.parse(query).scope,
+          ),
+        ),
+      DELETE: async ({ userId, id, query }) => {
+        await deleteTask(userId, id, scopeQuery.parse(query).scope);
+        return empty();
+      },
+    },
+  },
+  { path: ["tasks", ":id", "complete"], methods: { POST: setCompleted(true) } },
+  {
+    path: ["tasks", ":id", "uncomplete"],
+    methods: { POST: setCompleted(false) },
+  },
+  {
+    path: ["tasks", ":id", "move"],
+    methods: {
+      POST: noQuery(async ({ userId, id, request }) =>
+        json(
+          await updateTask(userId, id, { placement: await jsonBody(request) }),
+        ),
+      ),
+    },
+  },
+  {
+    path: ["lists"],
+    methods: {
+      GET: noQuery(async ({ userId }) => json(await listLists(userId))),
+      POST: noQuery(async ({ userId, request }) =>
+        json(await createList(userId, await jsonBody(request)), 201),
+      ),
+    },
+  },
+  {
+    path: ["lists", ":id"],
+    methods: {
+      PATCH: noQuery(async ({ userId, id, request }) =>
+        json(await renameList(userId, id, await jsonBody(request))),
+      ),
+      DELETE: noQuery(async ({ userId, id }) => {
+        await deleteList(userId, id);
+        return empty();
+      }),
+    },
+  },
+  {
+    path: ["lists", ":id", "move"],
+    methods: {
+      POST: noQuery(async ({ userId, id, request }) => {
+        await moveList(userId, id, await jsonBody(request));
+        return empty();
+      }),
+    },
+  },
+];
+
+function routeOf(segments: string[]): Route {
+  const route = routes.find(
+    ({ path }) =>
+      path.length === segments.length &&
+      path.every((part, index) => part === ":id" || part === segments[index]),
+  );
+  return route ?? notFound();
+}
+
+function allowed(route: Route): string[] {
+  return Object.keys(route.methods).flatMap((method) =>
+    method === "GET" ? ["GET", "HEAD"] : [method],
+  );
+}
+
 async function dispatch(request: Request, now: Date): Promise<Response> {
   const url = new URL(request.url);
   if (url.pathname === `${prefix}/openapi.json`) {
@@ -111,95 +228,14 @@ async function dispatch(request: Request, now: Date): Promise<Response> {
   const { userId } = await authorizeApiRequest(request);
   const segments = segmentsOf(url.pathname);
   const query = queryOf(url);
+  const route = routeOf(segments);
   const method = request.method === "HEAD" ? "GET" : request.method;
-
-  if (segments[0] === "tasks") {
-    if (segments.length === 1) {
-      if (method === "GET") return json(await queryTasks(userId, query, now));
-      if (method === "POST") {
-        requireEmptyQuery(query);
-        const task = await createTask(userId, await jsonBody(request));
-        return json(task, 201, { Location: `${prefix}/tasks/${task.id}` });
-      }
-      methodNotAllowed(["GET", "HEAD", "POST"]);
-    }
-
-    const id = segments[1];
-    if (segments.length === 2) {
-      if (method === "GET") {
-        requireEmptyQuery(query);
-        return json(await getTask(userId, id, now));
-      }
-      if (method === "PATCH") {
-        const task = await updateTask(
-          userId,
-          id,
-          await jsonBody(request),
-          scopeQuery.parse(query).scope,
-        );
-        return json(task);
-      }
-      if (method === "DELETE") {
-        await deleteTask(userId, id, scopeQuery.parse(query).scope);
-        return empty();
-      }
-      methodNotAllowed(["GET", "HEAD", "PATCH", "DELETE"]);
-    }
-
-    if (segments.length === 3) {
-      const action = segments[2];
-      if (action === "complete" || action === "uncomplete") {
-        if (method !== "POST") methodNotAllowed(["POST"]);
-        requireEmptyQuery(query);
-        return json(
-          await updateTask(userId, id, { completed: action === "complete" }),
-        );
-      }
-      if (action === "move") {
-        if (method !== "POST") methodNotAllowed(["POST"]);
-        requireEmptyQuery(query);
-        return json(
-          await updateTask(userId, id, { placement: await jsonBody(request) }),
-        );
-      }
-    }
-  }
-
-  if (segments[0] === "lists") {
-    if (segments.length === 1) {
-      if (method === "GET") {
-        requireEmptyQuery(query);
-        return json(await listLists(userId));
-      }
-      if (method === "POST") {
-        requireEmptyQuery(query);
-        const list = await createList(userId, await jsonBody(request));
-        return json(list, 201);
-      }
-      methodNotAllowed(["GET", "HEAD", "POST"]);
-    }
-
-    const id = segments[1];
-    if (segments.length === 2) {
-      if (method === "PATCH") {
-        requireEmptyQuery(query);
-        return json(await renameList(userId, id, await jsonBody(request)));
-      }
-      if (method === "DELETE") {
-        requireEmptyQuery(query);
-        await deleteList(userId, id);
-        return empty();
-      }
-      methodNotAllowed(["PATCH", "DELETE"]);
-    }
-
-    if (segments.length === 3 && segments[2] === "move") {
-      if (method !== "POST") methodNotAllowed(["POST"]);
-      requireEmptyQuery(query);
-      await moveList(userId, id, await jsonBody(request));
-      return empty();
-    }
-  }
-
-  notFound();
+  if (!Object.hasOwn(route.methods, method)) methodNotAllowed(allowed(route));
+  return route.methods[method]({
+    userId,
+    id: segments[1],
+    query,
+    request,
+    now,
+  });
 }

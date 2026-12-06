@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "../../../src/auth";
 import { confirmSignIn } from "../../actions";
+import { SignInModal } from "../sign-in-modal";
 import styles from "../sign-in.module.css";
 
 export default async function SignInConfirmPage({
@@ -12,13 +13,11 @@ export default async function SignInConfirmPage({
   if (typeof token !== "string" || !token)
     redirect("/sign-in?error=INVALID_TOKEN");
   return (
-    <main className={styles.page}>
-      <h1 className={styles.title}>uWeek</h1>
-      <p className={styles.lead}>Finish signing in to this browser.</p>
+    <SignInModal lead="Finish signing in to this browser.">
       <form action={confirmSignIn} className={styles.form}>
         <input type="hidden" name="token" value={token} />
         <button className={styles.submit}>Sign in</button>
       </form>
-    </main>
+    </SignInModal>
   );
 }

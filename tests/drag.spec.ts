@@ -1,12 +1,7 @@
-import {
-  expect,
-  test,
-  type CDPSession,
-  type Locator,
-  type Page,
-} from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./fixtures";
 import { pinServerClock } from "./clock";
 import { signIn } from "./mail";
+import { addTasks, touch } from "./planner";
 
 const region = (page: Page, name: string) =>
   page.getByRole("region", { name, exact: true });
@@ -19,19 +14,6 @@ const task = (place: Locator, name: string) =>
   place.getByRole("button", { name, exact: true });
 const saved = (page: Page) =>
   page.waitForResponse((response) => response.request().method() === "POST");
-
-async function addTasks(place: Locator, names: string[]) {
-  await place.getByRole("button", { name: "Add task" }).first().click();
-  const input = place.getByRole("textbox", { name: "New task" });
-  for (const name of names) {
-    await input.fill(name);
-    await input.press("Enter");
-    await expect(
-      place.getByRole("button", { name, exact: true }),
-    ).toBeVisible();
-  }
-  await input.press("Escape");
-}
 
 async function point(
   target: Locator,
@@ -223,34 +205,6 @@ test("a user drags a list tab to reorder the lists, and finds the order after a 
 
 test.describe("on a touchscreen", () => {
   test.use({ hasTouch: true });
-
-  async function touch(
-    cdp: CDPSession,
-    from: { x: number; y: number },
-    to: { x: number; y: number },
-    hold: number,
-  ) {
-    const point = (p: { x: number; y: number }) => ({
-      touchPoints: [{ x: p.x, y: p.y }],
-    });
-    await cdp.send("Input.dispatchTouchEvent", {
-      type: "touchStart",
-      ...point(from),
-    });
-    await new Promise((resolve) => setTimeout(resolve, hold));
-    for (let step = 1; step <= 10; step++)
-      await cdp.send("Input.dispatchTouchEvent", {
-        type: "touchMove",
-        ...point({
-          x: from.x + ((to.x - from.x) * step) / 10,
-          y: from.y + ((to.y - from.y) * step) / 10,
-        }),
-      });
-    await cdp.send("Input.dispatchTouchEvent", {
-      type: "touchEnd",
-      touchPoints: [],
-    });
-  }
 
   test("a user long-presses a task to drag it to another day, while a quick swipe leaves it in place", async ({
     page,
